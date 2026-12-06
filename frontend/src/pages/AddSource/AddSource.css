@@ -1,0 +1,27 @@
+.source-form {
+    max-width: 680px;
+}
+
+.field {
+    display: grid;
+    gap: 8px;
+    margin-bottom: 24px;
+    font-weight: 500;
+}
+
+.field:last-child {
+    margin-bottom: 0;
+}
+.field-hint {
+    color: var(--text-secondary);
+    font-size: 12px;
+    font-weight: 400;
+}
+
+.form-footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 12px;
+    padding: 20px 24px;
+    border-top: 1px solid var(--border);
+}

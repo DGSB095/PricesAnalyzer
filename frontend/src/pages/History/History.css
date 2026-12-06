@@ -1,0 +1,15 @@
+.run-details {
+    margin-top: 24px;
+}
+details {
+    margin-bottom: 24px;
+}
+summary {
+    cursor: pointer;
+    color: var(--text-secondary);
+}
+pre {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font-size: 12px;
+}

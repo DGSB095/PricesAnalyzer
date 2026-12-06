@@ -1,0 +1,38 @@
+.product-filters {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    margin-bottom: 24px;
+}
+
+.product-filters > label:not(.search-field) {
+    display: grid;
+    gap: 6px;
+}
+
+.product-filters label > span {
+    color: var(--text-secondary);
+    font-size: 12px;
+}
+
+.product-filters input[type='number'] {
+    width: 110px;
+}
+
+.search-field {
+    display: flex;
+    align-items: center;
+    flex: 1;
+    min-width: 220px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--panel);
+    padding-left: 12px;
+    color: var(--text-secondary);
+}
+
+.search-field input {
+    width: 100%;
+    border: 0;
+}

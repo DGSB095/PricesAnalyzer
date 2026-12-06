@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="ru">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <meta name="theme-color" content="#7C3AED" />
+        <meta name="description" content="Мониторинг товарных предложений и анализ цен PricesAnalyzer" />
+        <title>PricesAnalyzer</title>
+        <script>
+            try {
+                const theme = localStorage.getItem('prices-analyzer-theme') || 'system';
+                const dark =
+                    theme === 'dark' ||
+                    (theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+                document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+            } catch {}
+        </script>
+    </head>
+    <body>
+        <div id="root"></div>
+        <script type="module" src="/src/main.tsx"></script>
+    </body>
+</html>

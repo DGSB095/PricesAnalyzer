@@ -1,0 +1,144 @@
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    background: var(--background);
+    color: var(--text);
+    font-size: 14px;
+    line-height: 1.5;
+}
+
+h1,
+h2,
+h3,
+p {
+    margin-top: 0;
+}
+
+h1 {
+    font-size: 28px;
+    font-weight: 650;
+    letter-spacing: -0.8px;
+    line-height: 1.25;
+    margin-bottom: 0;
+}
+
+h2 {
+    font-size: 20px;
+    font-weight: 600;
+    margin-bottom: 0;
+}
+
+a {
+    text-decoration: none;
+    color: var(--accent);
+}
+
+a:hover {
+    text-decoration: underline;
+}
+nav a:hover,
+.brand:hover,
+.button:hover {
+    text-decoration: none;
+}
+
+button,
+input,
+select {
+    font: inherit;
+}
+
+button,
+.button {
+    min-height: 40px;
+    display: inline-flex;
+    justify-content: center;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 14px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--panel);
+    color: var(--text);
+    font-weight: 500;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+button:hover,
+.button:hover {
+    background: var(--surface);
+}
+
+button.primary,
+.button.primary {
+    background: var(--primary);
+    border-color: var(--primary);
+    color: var(--on-primary);
+}
+
+button.primary:hover,
+.button.primary:hover {
+    background: var(--primary-hover);
+}
+button.danger {
+    color: var(--danger);
+}
+button:disabled,
+input:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+input,
+select {
+    min-height: 42px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--text);
+    background: var(--panel);
+    padding: 8px 12px;
+    min-width: 0;
+    max-width: 100%;
+}
+
+input:hover,
+select:hover {
+    border-color: var(--text-secondary);
+}
+input::placeholder {
+    color: var(--text-secondary);
+}
+input[type='radio'] {
+    min-height: auto;
+    accent-color: var(--accent);
+}
+
+:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+}
+
+main:focus {
+    outline: none;
+}
+svg {
+    flex-shrink: 0;
+}
+.muted {
+    color: var(--text-secondary);
+}
+.small {
+    font-size: 12px;
+}
+.sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
