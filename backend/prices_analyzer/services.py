@@ -29,7 +29,9 @@ def collect(db, max_pages=1, dry_run=False):
 
 def compare_purchase(db, product, quantity, max_days):
     items = database.latest(db,product=product)
-    key = lambda item: (item.currency,item.offer.product.unit)
+    def key(item):
+        return item.currency, item.offer.product.unit
+
     return [(currency,unit,compare(group,quantity,max_days))
             for (currency,unit),group in groupby(sorted(items,key=key),key=key)]
 
