@@ -70,6 +70,8 @@ export function Loading() {
 export const statusLabels: Record<SourceStatus, string> = {
     pending: 'Ожидает запуска',
     running: 'Выполняется',
+    partial: 'Частично завершён',
+    cancelled: 'Отменён',
     success: 'Успешно',
     error: 'Ошибка',
     disabled: 'Отключён',

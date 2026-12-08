@@ -4,36 +4,36 @@
 
 | Метод | Путь | Вход после пути | Успех | Ответ | Обработчик |
 | --- | --- | --- | --- | --- | --- |
-| GET | `/health` | — | 200 | {status, model, model_verified, schema_version, worker_running, scheduler_enabled, scheduler_running} | [health](../prices_analyzer/server/api.py#L78) |
-| GET | `/sources` | — | 200 | [Source с product_count и last_status] | [sources](../prices_analyzer/server/api.py#L100) |
-| POST | `/sources` | SourceInput | 201 | Source | [add_source](../prices_analyzer/server/api.py#L111) |
-| GET | `/sources/{source_id}` | — | 200 | Source | [get_source](../prices_analyzer/server/api.py#L120) |
-| PATCH | `/sources/{source_id}` | SourceInput целиком | 200 | Source | [edit_source](../prices_analyzer/server/api.py#L128) |
-| DELETE | `/sources/{source_id}` | — | 204 | Без тела | [disable_source](../prices_analyzer/server/api.py#L133) |
-| POST | `/sources/{source_id}/runs` | — | 202 | Run со статусом pending | [run_source](../prices_analyzer/server/api.py#L143) |
-| GET | `/runs` | limit, offset | 200 | [Run] | [runs](../prices_analyzer/server/api.py#L149) |
-| GET | `/runs/{run_id}` | — | 200 | Run с errors | [run_details](../prices_analyzer/server/api.py#L160) |
-| GET | `/products` | limit, offset | 200 | [Product] | [products](../prices_analyzer/server/api.py#L168) |
-| GET | `/products/{product_id}` | — | 200 | Product с offers | [product](../prices_analyzer/server/api.py#L175) |
-| GET | `/products/{product_id}/comparison` | quantity > 0 | 200 | {offers, comparable_groups, requested_quantity, order_totals, warning} | [comparison](../prices_analyzer/server/api.py#L183) |
-| GET | `/offers` | source_id, query, availability, currency, limit, offset | 200 | [Offer с source_name] | [offers](../prices_analyzer/server/api.py#L195) |
-| GET | `/offers/{offer_id}` | — | 200 | Offer | [offer](../prices_analyzer/server/api.py#L222) |
-| PATCH | `/offers/{offer_id}/product` | {product_id} | 200 | Offer | [link_product](../prices_analyzer/server/api.py#L226) |
-| GET | `/offers/{offer_id}/history` | limit (по умолчанию весь ряд), offset | 200 | [Observation] | [history](../prices_analyzer/server/api.py#L236) |
-| GET | `/offers/{offer_id}/analytics` | start, end, currency, unit | 200 | Статистика цены и quantity | [statistics](../prices_analyzer/server/api.py#L250) |
-| GET | `/offers/{offer_id}/forecast` | horizon, method, window, currency, unit | 200 | ForecastResult | [forecast](../prices_analyzer/server/api.py#L271) |
-| GET | `/offers/{offer_id}/recommendations` | currency, unit | 200 | [{code, message, basis?}] | [recommendations](../prices_analyzer/server/api.py#L290) |
-| GET | `/watchlist` | — | 200 | [Watch] | [watches](../prices_analyzer/server/api.py#L344) |
-| POST | `/watchlist` | WatchInput | 201 | Watch | [add_watch](../prices_analyzer/server/api.py#L348) |
-| PUT | `/watchlist/{watch_id}` | WatchInput | 200 | Watch | [edit_watch](../prices_analyzer/server/api.py#L352) |
-| DELETE | `/watchlist/{watch_id}` | — | 204 | Без тела | [remove_watch](../prices_analyzer/server/api.py#L356) |
-| POST | `/watchlist/{watch_id}/check` | — | 202 | Watch с is_running=1 | [check_watch](../prices_analyzer/server/api.py#L368) |
-| POST | `/monitoring/check` | — | 202 | {submitted, skipped} | [check_all](../prices_analyzer/server/api.py#L372) |
-| GET | `/watchlist/{watch_id}/history` | limit, offset | 200 | [{id, watch_id, started_at, finished_at, error, runs}] | [watch_history](../prices_analyzer/server/api.py#L382) |
-| POST | `/searches` | SearchInput | 202 | SearchResult | [create_search](../prices_analyzer/server/api.py#L442) |
-| GET | `/searches/{search_id}` | — | 200 | SearchResult | [get_search](../prices_analyzer/server/api.py#L410) |
-| GET | `/products/{product_id}/candidates` | — | 200 | [{offer_id, offer, relevance, reasons}] | [product_candidates](../prices_analyzer/server/api.py#L473) |
-| GET | `/overview` | — | 200 | {sources, offers, successful_runs, last_updated_at, recent_offers} | [overview](../prices_analyzer/server/api.py#L490) |
+| GET | `/health` | — | 200 | {status, model, model_verified, schema_version, worker_running, scheduler_enabled, scheduler_running} | [health](../prices_analyzer/server/api.py#L96) |
+| GET | `/sources` | — | 200 | [Source с product_count и last_status] | [sources](../prices_analyzer/server/api.py#L154) |
+| POST | `/sources` | SourceInput | 201 | Source | [add_source](../prices_analyzer/server/api.py#L163) |
+| GET | `/sources/{source_id}` | — | 200 | Source | [get_source](../prices_analyzer/server/api.py#L172) |
+| PATCH | `/sources/{source_id}` | SourceInput целиком | 200 | Source | [edit_source](../prices_analyzer/server/api.py#L183) |
+| DELETE | `/sources/{source_id}` | — | 204 | Без тела | [disable_source](../prices_analyzer/server/api.py#L188) |
+| POST | `/sources/{source_id}/runs` | — | 202 | Run со статусом pending | [run_source](../prices_analyzer/server/api.py#L198) |
+| GET | `/runs` | limit, offset | 200 | [Run] | [runs](../prices_analyzer/server/api.py#L209) |
+| GET | `/runs/{run_id}` | — | 200 | Run с errors | [run_details](../prices_analyzer/server/api.py#L225) |
+| GET | `/products` | limit, offset | 200 | [Product] | [products](../prices_analyzer/server/api.py#L242) |
+| GET | `/products/{product_id}` | — | 200 | Product с offers | [product](../prices_analyzer/server/api.py#L249) |
+| GET | `/products/{product_id}/comparison` | quantity > 0 | 200 | {offers, comparable_groups, requested_quantity, order_totals, warning} | [comparison](../prices_analyzer/server/api.py#L257) |
+| GET | `/offers` | source_id, query, availability, currency, limit, offset | 200 | [Offer с source_name] | [offers](../prices_analyzer/server/api.py#L269) |
+| GET | `/offers/{offer_id}` | — | 200 | Offer | [offer](../prices_analyzer/server/api.py#L296) |
+| PATCH | `/offers/{offer_id}/product` | {product_id} | 200 | Offer | [link_product](../prices_analyzer/server/api.py#L306) |
+| GET | `/offers/{offer_id}/history` | limit (по умолчанию весь ряд), offset | 200 | [Observation] | [history](../prices_analyzer/server/api.py#L316) |
+| GET | `/offers/{offer_id}/analytics` | start, end, currency, unit | 200 | Статистика цены и quantity | [statistics](../prices_analyzer/server/api.py#L330) |
+| GET | `/offers/{offer_id}/forecast` | horizon, method, window, currency, unit | 200 | ForecastResult | [forecast](../prices_analyzer/server/api.py#L351) |
+| GET | `/offers/{offer_id}/recommendations` | currency, unit | 200 | [{code, message, basis?}] | [recommendations](../prices_analyzer/server/api.py#L370) |
+| GET | `/watchlist` | — | 200 | [Watch] | [watches](../prices_analyzer/server/api.py#L424) |
+| POST | `/watchlist` | WatchInput | 201 | Watch | [add_watch](../prices_analyzer/server/api.py#L434) |
+| PUT | `/watchlist/{watch_id}` | WatchInput | 200 | Watch | [edit_watch](../prices_analyzer/server/api.py#L438) |
+| DELETE | `/watchlist/{watch_id}` | — | 204 | Без тела | [remove_watch](../prices_analyzer/server/api.py#L442) |
+| POST | `/watchlist/{watch_id}/check` | — | 202 | Watch с is_running=1 | [check_watch](../prices_analyzer/server/api.py#L454) |
+| POST | `/monitoring/check` | — | 202 | {submitted, skipped} | [check_all](../prices_analyzer/server/api.py#L458) |
+| GET | `/watchlist/{watch_id}/history` | limit, offset | 200 | [{id, watch_id, started_at, finished_at, error, runs}] | [watch_history](../prices_analyzer/server/api.py#L468) |
+| POST | `/searches` | SearchInput | 202 | SearchResult | [create_search](../prices_analyzer/server/api.py#L528) |
+| GET | `/searches/{search_id}` | — | 200 | SearchResult | [get_search](../prices_analyzer/server/api.py#L496) |
+| GET | `/products/{product_id}/candidates` | — | 200 | [{offer_id, offer, relevance, reasons}] | [product_candidates](../prices_analyzer/server/api.py#L559) |
+| GET | `/overview` | — | 200 | {sources, offers, successful_runs, last_updated_at, recent_offers} | [overview](../prices_analyzer/server/api.py#L576) |
 
 Для limit диапазон 1–1000, значение по умолчанию 100 в списках с пагинацией. offset начинается с 0. Query в offers фильтрует название. Даты analytics — ISO 8601 с часовым поясом. Прогноз принимает horizon 7, 14 или 30, window 1–30 и method из [списка методов](forecasting.md). Price, quantity и другие точные числа передаются строками или null.
 
@@ -114,4 +114,3 @@ GET /api/offers/{offer_id}/history
 | `GET /api/watchlist/w1/history` | `[{"watch_id":"w1","error":null,"runs":[{"id":"r1","status":"completed"}]}]` |
 | `POST /api/searches` с SearchInput | `{"id":"q1","status":"completed","results":[],"runs":[],"submission_errors":{}}` без сканирования и совпадений |
 | `GET /api/searches/q1` | `{"id":"q1","status":"completed","results":[{"offer_id":"o1"}]}` |
-

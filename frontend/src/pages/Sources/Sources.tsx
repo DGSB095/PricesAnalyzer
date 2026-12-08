@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { ExternalLink, Pencil, Play, Trash2 } from 'lucide-react';
-import { api, isDemo } from '../../api';
+import { api } from '../../api';
 import { useData } from '../../hooks/useData';
 import {
     AddSourceButton,
@@ -14,7 +14,8 @@ import {
 import { dateTime, safeUrl } from '../../utils/format';
 
 export function Sources() {
-    const state = useData(api.getSources, isDemo ? 0 : 10000);
+    const state = useData(api.getSources, 5000);
+    const navigate = useNavigate();
     const [busy, setBusy] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [message, setMessage] = useState<string | null>(null);
@@ -23,10 +24,7 @@ export function Sources() {
         if (busy) {
             return;
         }
-        if (
-            action === 'delete' &&
-            !window.confirm('Удалить источник и его товарные предложения? История запусков сохранится.')
-        ) {
+        if (action === 'delete' && !window.confirm('Отключить источник? Товары и история сохранятся.')) {
             return;
         }
         setBusy(id);
@@ -35,10 +33,10 @@ export function Sources() {
         try {
             if (action === 'run') {
                 const run = await api.startRun(id);
-                setMessage(isDemo ? run.message : 'Запуск принят. Статус обновится автоматически.');
+                navigate(`/history/${encodeURIComponent(run.id)}`);
             } else {
                 await api.deleteSource(id);
-                setMessage('Источник удалён.');
+                setMessage('Источник отключён.');
             }
             state.reload();
         } catch (reason) {
@@ -125,8 +123,8 @@ export function Sources() {
                                                             busy !== null || source.status === 'running'
                                                         }
                                                         onClick={() => performAction(source.id, 'delete')}
-                                                        aria-label={`Удалить: ${source.name}`}
-                                                        title="Удалить"
+                                                        aria-label={`Отключить: ${source.name}`}
+                                                        title="Отключить"
                                                     >
                                                         <Trash2 size={14} />
                                                     </button>
@@ -145,14 +143,21 @@ export function Sources() {
 }
 
 export function SourceInformation({ id }: { id: string }) {
-    const state = useData(api.getSources);
+    const state = useData(
+        async () => {
+            const [source, runs] = await Promise.all([api.getSource(id), api.getRuns(id)]);
+            return { source, latest: runs[0] };
+        },
+        5000,
+        id,
+    );
     if (state.isLoading) {
         return <Loading />;
     }
     if (state.error) {
         return <ErrorMessage message={state.error} retry={state.reload} />;
     }
-    const source = state.data?.find((item) => item.id === id);
+    const source = state.data?.source;
     if (!source) {
         return (
             <EmptyState title="Источник не найден">
@@ -192,6 +197,20 @@ export function SourceInformation({ id }: { id: string }) {
                         <dt>Обновлено</dt>
                         <dd>{dateTime(source.updatedAt)}</dd>
                     </div>
+                    <div>
+                        <dt>Режим</dt>
+                        <dd>{source.mode === 'extended' ? 'Каталог и подробные страницы' : 'Каталог'}</dd>
+                    </div>
+                    {state.data?.latest && (
+                        <div>
+                            <dt>Последний запуск</dt>
+                            <dd>
+                                <Link to={`/history/${state.data.latest.id}`}>
+                                    {dateTime(state.data.latest.startedAt)}
+                                </Link>
+                            </dd>
+                        </div>
+                    )}
                 </dl>
                 <Link className="button" to={`/products?source=${encodeURIComponent(id)}`}>
                     Товары источника

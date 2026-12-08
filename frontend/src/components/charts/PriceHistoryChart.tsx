@@ -8,23 +8,37 @@ function chartDate(value: number) {
     return new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short' }).format(new Date(value));
 }
 
-export function PriceHistoryChart({ history, currency }: { history: Observation[]; currency: string }) {
-    if (history.length < 2) {
+export function PriceHistoryChart({
+    history,
+    currency,
+    quantity = false,
+}: {
+    history: Observation[];
+    currency: string | null;
+    quantity?: boolean;
+}) {
+    const points: { time: number; value: number | null }[] = [];
+    for (const item of history) {
+        const time = Date.parse(item.observedAt);
+        const before = points.at(-1)?.time;
+        if (before !== undefined && time - before > 86400000 * 1.5) {
+            points.push({ time: before + 86400000, value: null });
+        }
+        const value = quantity ? item.quantity : item.price;
+        points.push({ time, value: value == null ? null : Number(value) });
+    }
+    if (points.filter((point) => point.value !== null).length < 2) {
         return (
             <EmptyState title="Недостаточно наблюдений">
-                <p>Для графика нужны как минимум две цены за выбранный период.</p>
+                <p>Для графика нужны как минимум два известных значения за выбранный период.</p>
             </EmptyState>
         );
     }
-    const points = history.map((item) => ({
-        time: new Date(item.observedAt).getTime(),
-        price: Number(item.price),
-    }));
     return (
         <div
             className="price-chart"
             role="img"
-            aria-label={`История цены, ${history.length} наблюдений, ${currency}`}
+            aria-label={`${quantity ? 'История остатков' : 'История цены'}, ${history.length} наблюдений`}
         >
             <ResponsiveContainer width="100%" height="100%" minWidth={0}>
                 <LineChart
@@ -66,10 +80,11 @@ export function PriceHistoryChart({ history, currency }: { history: Observation[
                     />
                     <Line
                         type="linear"
-                        dataKey="price"
+                        dataKey="value"
                         stroke="var(--accent)"
                         strokeWidth={2}
-                        dot={false}
+                        dot={{ r: 2 }}
+                        connectNulls={false}
                         activeDot={{ r: 4 }}
                         isAnimationActive={false}
                     />

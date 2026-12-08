@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Search } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { api } from '../../api';
 import { useData } from '../../hooks/useData';
 import { ErrorMessage, Loading, PageHeader } from '../../components/ui/Common';
@@ -14,7 +15,7 @@ export function Products() {
     const state = useData(async () => {
         const [products, sources] = await Promise.all([api.getProducts(), api.getSources()]);
         return { products, sources };
-    });
+    }, 10000);
     const [params, setParams] = useSearchParams();
     const [page, setPage] = useState(1);
     const filters: ProductFilters = {
@@ -39,7 +40,9 @@ export function Products() {
     }
 
     const products = filterProducts(state.data?.products || [], filters);
-    const currencies = [...new Set(state.data?.products.map((product) => product.currency))];
+    const currencies = [...new Set(state.data?.products.map((product) => product.currency))].filter(
+        (currency): currency is string => currency !== null,
+    );
     const totalPages = Math.max(1, Math.ceil(products.length / pageSize));
     const currentPage = Math.min(page, totalPages);
     const invalidRange =
@@ -48,6 +51,9 @@ export function Products() {
     return (
         <>
             <PageHeader title="Товары" description="Все собранные предложения в одном каталоге.">
+                <Link className="button" to="/search">
+                    Поиск по источникам
+                </Link>
                 <span className="muted">
                     {state.data ? `${state.data.products.length} предложений` : 'Загрузка…'}
                 </span>

@@ -1,13 +1,17 @@
-export function money(value: string | number, currency = 'RUB') {
-    return new Intl.NumberFormat('ru-RU', {
-        style: 'currency',
-        currency,
-        maximumFractionDigits: 2,
-    }).format(Number(value));
+export function money(value: string | number | null | undefined, currency: string | null = null) {
+    if (value == null) return '—';
+    const text =
+        typeof value === 'number' && Number.isFinite(value)
+            ? value.toLocaleString('en-US', { useGrouping: false, maximumFractionDigits: 8 })
+            : String(value);
+    if (!/^-?\d+(?:\.\d+)?$/.test(text)) return '—';
+    const [integer, fraction] = text.split('.');
+    const amount = integer.replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0') + (fraction ? `,${fraction}` : '');
+    return currency ? `${amount} ${currency}` : amount;
 }
 
 export function dateTime(value: string | null) {
-    if (!value) {
+    if (!value || !Number.isFinite(Date.parse(value))) {
         return 'Ещё не обновлялся';
     }
     return new Intl.DateTimeFormat('ru-RU', {
@@ -16,6 +20,25 @@ export function dateTime(value: string | null) {
         hour: '2-digit',
         minute: '2-digit',
     }).format(new Date(value));
+}
+
+export function availability(value: string | null) {
+    if (value === 'in_stock') return 'В наличии';
+    if (value === 'out_of_stock') return 'Нет в наличии';
+    return 'Не указано';
+}
+
+export function compareAmounts(a: string, b: string) {
+    const [wholeA = '', fractionA = ''] = a.split('.');
+    const [wholeB = '', fractionB = ''] = b.split('.');
+    const integerA = wholeA.replace(/^0+/, '');
+    const integerB = wholeB.replace(/^0+/, '');
+    const scale = Math.max(fractionA.length, fractionB.length);
+    return (
+        integerA.length - integerB.length ||
+        integerA.localeCompare(integerB) ||
+        fractionA.padEnd(scale, '0').localeCompare(fractionB.padEnd(scale, '0'))
+    );
 }
 
 export function safeUrl(value: string | null): string | undefined {

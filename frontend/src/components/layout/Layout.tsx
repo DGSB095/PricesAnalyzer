@@ -9,10 +9,13 @@ import {
     Monitor,
     Moon,
     Package,
+    Radar,
+    Search,
     Settings,
     Sun,
 } from 'lucide-react';
-import { isDemo } from '../../api';
+import { api } from '../../api';
+import { useData } from '../../hooks/useData';
 import { useTheme } from '../../context/ThemeContext';
 import './Layout.css';
 
@@ -20,6 +23,8 @@ const navigation = [
     { path: '/', label: 'Обзор', icon: LayoutDashboard },
     { path: '/sources', label: 'Источники', icon: Database },
     { path: '/products', label: 'Товары', icon: Package },
+    { path: '/search', label: 'Поиск', icon: Search },
+    { path: '/monitoring', label: 'Мониторинг', icon: Radar },
     { path: '/analytics', label: 'Аналитика', icon: BarChart3 },
     { path: '/history', label: 'История запусков', icon: History },
 ];
@@ -27,6 +32,7 @@ const navigation = [
 export function Layout() {
     const { theme, setTheme } = useTheme();
     const location = useLocation();
+    const system = useData(api.health);
     const current = navigation.find((item) =>
         item.path === '/' ? location.pathname === '/' : location.pathname.startsWith(item.path),
     );
@@ -97,10 +103,11 @@ export function Layout() {
                 </header>
                 <main id="main-content" tabIndex={-1}>
                     <div className="content">
-                        {isDemo && (
+                        {system.data?.demo && (
                             <div className="mode-banner">
                                 <span className="mode-label">Демо</span>
-                                Учебные данные в этом браузере. Запуски не обращаются к сайтам.
+                                Отдельная база для демонстрации. Учебная история и реальные сборы различаются
+                                по источнику.
                             </div>
                         )}
                         <Outlet />

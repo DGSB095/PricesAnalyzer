@@ -27,6 +27,7 @@ class Settings(BaseSettings):
     max_detail_pages: int = Field(10, ge=0, le=100)
     source_timeout: float = Field(600, gt=0, le=7200)
     monitoring_enabled: bool = False
+    demo_mode: bool = False
     scheduler_interval: float = Field(30, ge=1)
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
     allowed_hosts: list[str] = ["books.toscrape.com"]

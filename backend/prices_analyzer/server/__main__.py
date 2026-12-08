@@ -47,6 +47,8 @@ def main():
     prediction.add_argument("--horizon", type=int, choices=[7, 14, 30], default=7)
     serve = commands.add_parser("serve")
     serve.add_argument("--port", type=int, default=8000)
+    serve.add_argument("--host", default="127.0.0.1")
+    commands.add_parser("demo-seed")
     commands.add_parser("forecast-demo")
     demo = commands.add_parser("demo")
     demo.add_argument(
@@ -86,7 +88,14 @@ def main():
 
         from .api import create_app
 
-        uvicorn.run(create_app(settings), host="127.0.0.1", port=args.port)
+        uvicorn.run(create_app(settings), host=args.host, port=args.port)
+        return
+    if args.command == "demo-seed":
+        from .demo import seed_demo
+
+        if not settings.demo_mode or not args.db:
+            parser.error("demo-seed requires DEMO_MODE=true and an explicit --db")
+        print(json.dumps(seed_demo(Store(args.db)), ensure_ascii=False))
         return
     if args.command == "demo":
         from .demo import demo

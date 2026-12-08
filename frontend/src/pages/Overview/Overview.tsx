@@ -1,96 +1,110 @@
 import { Link } from 'react-router-dom';
 import { api } from '../../api';
 import { useData } from '../../hooks/useData';
-import { AddSourceButton, ErrorMessage, Loading, PageHeader, Stat, Status } from '../../components/ui/Common';
+import {
+    AddSourceButton,
+    EmptyState,
+    ErrorMessage,
+    Loading,
+    PageHeader,
+    Stat,
+    Status,
+} from '../../components/ui/Common';
 import { ProductAnalysis } from '../../components/charts/ProductAnalysis';
 import { ProductTable } from '../../components/tables/ProductTable';
-import { dateTime } from '../../utils/format';
+import { dateTime, money } from '../../utils/format';
 import './Overview.css';
 
 export function Overview() {
-    const state = useData(async () => {
-        const [sources, products, runs] = await Promise.all([
-            api.getSources(),
-            api.getProducts(),
-            api.getRuns(),
-        ]);
-        return { sources, products, runs };
-    });
-    const recent = [...(state.data?.products || [])].sort((left, right) =>
-        right.current.observedAt.localeCompare(left.current.observedAt),
-    );
-    const updatedAt = state.data?.sources
-        .map((source) => source.updatedAt)
-        .filter((value): value is string => !!value)
-        .sort()
-        .at(-1);
-
+    const state = useData(api.overview, 10000);
+    const system = useData(api.health, 15000);
+    const data = state.data;
+    const health = system.data;
     return (
         <>
-            <PageHeader
-                title="Обзор"
-                description="Источники, предложения и изменения цен — всё под контролем."
-            >
+            <PageHeader title="Обзор" description="Источники, предложения и изменения цен.">
                 <AddSourceButton />
             </PageHeader>
-            {state.isLoading && <Loading />}
+            {state.isLoading && !data && <Loading />}
             {state.error && <ErrorMessage message={state.error} retry={state.reload} />}
-            {state.data && !state.isLoading && (
+            {health && (
+                <div className="notice" role="status">
+                    {health.python && health.sqlite
+                        ? 'Сохранённые данные доступны.'
+                        : 'Сервис данных недоступен.'}{' '}
+                    {health.ollama && health.qwen
+                        ? `Модель ${health.model} установлена.`
+                        : 'Распознавание сейчас недоступно.'}{' '}
+                    <Link to="/settings">Состояние компонентов</Link>
+                </div>
+            )}
+            {data && (
                 <>
-                    <div className="stats">
+                    <section className="stats">
                         <Stat
-                            label="Подключено источников"
-                            value={state.data.sources.length}
-                            note="Каталоги поставщиков"
+                            label="Источники"
+                            value={data.sources}
+                            note={`Активных: ${data.activeSources}`}
                         />
-                        <Stat
-                            label="Собрано предложений"
-                            value={state.data.products.length}
-                            note="Актуальные наблюдения"
-                        />
-                        <Stat
-                            label="Успешные запуски"
-                            value={state.data.runs.filter((run) => run.status === 'success').length}
-                            note="За всю историю"
-                        />
-                        <Stat
-                            label="Последнее обновление"
-                            value={
-                                <time dateTime={updatedAt}>
-                                    {updatedAt ? dateTime(updatedAt) : 'Ещё не было'}
-                                </time>
-                            }
-                            note="По данным источников"
-                        />
-                    </div>
-                    <ProductAnalysis products={state.data.products} />
-                    <section className="panel">
-                        <div className="panel-heading">
-                            <h2>Последние предложения</h2>
-                            <Link to="/products">Весь каталог</Link>
-                        </div>
-                        <ProductTable products={recent.slice(0, 5)} />
+                        <Stat label="Логические товары" value={data.products} />
+                        <Stat label="Предложения" value={data.offers} />
+                        <Stat label="Активные цели мониторинга" value={data.watches} />
+                        <Stat label="Последний успешный сбор" value={dateTime(data.updatedAt)} />
                     </section>
-                    {state.data.sources.length > 0 && (
-                        <section className="source-summary">
-                            <div className="summary-heading">
-                                <h2>Источники</h2>
-                                <Link to="/sources">Управление источниками</Link>
-                            </div>
-                            <div className="source-list">
-                                {state.data.sources.slice(0, 4).map((source) => (
-                                    <Link
-                                        to={`/sources/${encodeURIComponent(source.id)}`}
-                                        className="source-item"
-                                        key={source.id}
-                                    >
-                                        <span>{source.name}</span>
-                                        <Status value={source.status} />
-                                    </Link>
-                                ))}
-                            </div>
+                    {!data.sources && (
+                        <section className="panel">
+                            <EmptyState title="Добавьте первый источник">
+                                <AddSourceButton />
+                            </EmptyState>
                         </section>
                     )}
+                    {data.recentOffers.length > 0 && (
+                        <>
+                            <section className="panel">
+                                <div className="panel-heading">
+                                    <h2>Последние предложения</h2>
+                                    <Link to="/products">Все товары</Link>
+                                </div>
+                                <ProductTable products={data.recentOffers} />
+                            </section>
+                            <ProductAnalysis products={data.recentOffers} />
+                        </>
+                    )}
+                    <section className="panel panel-body">
+                        <h2>Последние изменения цен</h2>
+                        {data.priceChanges.length ? (
+                            <ul>
+                                {data.priceChanges.map((item) => (
+                                    <li key={item.offer_id + item.observed_at}>
+                                        <Link to={`/products/${item.offer_id}`}>
+                                            {item.name ?? 'Без названия'}
+                                        </Link>{' '}
+                                        · {money(item.previous_price, item.currency)} →{' '}
+                                        {money(item.price, item.currency)} · {dateTime(item.observed_at)}
+                                    </li>
+                                ))}
+                            </ul>
+                        ) : (
+                            <p className="muted">Изменений цен пока нет.</p>
+                        )}
+                    </section>
+                    <section className="panel panel-body">
+                        <h2>Последние запуски</h2>
+                        {data.recentRuns.length ? (
+                            <ul>
+                                {data.recentRuns.map((run) => (
+                                    <li key={run.id}>
+                                        <Link to={`/history/${run.id}`}>
+                                            {run.sourceName} · {dateTime(run.startedAt)}
+                                        </Link>{' '}
+                                        <Status value={run.status} />
+                                    </li>
+                                ))}
+                            </ul>
+                        ) : (
+                            <p className="muted">Запусков пока нет.</p>
+                        )}
+                    </section>
                 </>
             )}
         </>

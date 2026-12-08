@@ -7,12 +7,11 @@ afterEach(() => {
 });
 
 function prepare() {
-    vi.stubEnv('VITE_API_URL', 'https://api.example.com/api/');
     vi.stubGlobal('window', globalThis);
 }
 
 describe('HTTP client', () => {
-    it('uses the configured base URL and serializes request options', async () => {
+    it('uses the same-origin Go API and serializes request options', async () => {
         prepare();
         const fetchMock = vi.fn().mockResolvedValue(
             new Response('{"id":"1"}', {
@@ -21,10 +20,7 @@ describe('HTTP client', () => {
         );
         vi.stubGlobal('fetch', fetchMock);
         expect(await request('/sources', { method: 'POST', body: '{}' })).toEqual({ id: '1' });
-        expect(fetchMock).toHaveBeenCalledWith(
-            'https://api.example.com/api/sources',
-            expect.objectContaining({ method: 'POST' }),
-        );
+        expect(fetchMock).toHaveBeenCalledWith('/api/sources', expect.objectContaining({ method: 'POST' }));
     });
 
     it('does not replace server and connection errors with demo data', async () => {

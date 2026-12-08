@@ -10,6 +10,8 @@ import { ProductDetails } from './pages/ProductDetails/ProductDetails';
 import { Analytics } from './pages/Analytics/Analytics';
 import { History } from './pages/History/History';
 import { Settings } from './pages/Settings/Settings';
+import { Monitor } from './pages/Monitor/Monitor';
+import { Search } from './pages/Search/Search';
 
 function SourceDetails() {
     const { id = '' } = useParams();
@@ -30,6 +32,8 @@ export function App() {
                         <Route path="products" element={<Products />} />
                         <Route path="products/:id" element={<ProductDetails />} />
                         <Route path="analytics" element={<Analytics />} />
+                        <Route path="monitoring" element={<Monitor />} />
+                        <Route path="search" element={<Search />} />
                         <Route path="history" element={<History />} />
                         <Route path="history/:id" element={<History />} />
                         <Route path="settings" element={<Settings />} />

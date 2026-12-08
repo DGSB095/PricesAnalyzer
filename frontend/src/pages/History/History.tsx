@@ -1,73 +1,139 @@
-import { Link, useParams } from 'react-router-dom';
-import { api, isDemo } from '../../api';
+import { useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { api } from '../../api';
 import { useData } from '../../hooks/useData';
 import { EmptyState, ErrorMessage, Loading, PageHeader, Status } from '../../components/ui/Common';
 import { dateTime } from '../../utils/format';
+import type { Run } from '../../types';
 import './History.css';
 
-export function History() {
-    const { id } = useParams();
-    const state = useData(api.getRuns, isDemo ? 0 : 10000);
-    const runs = [...(state.data || [])].sort((left, right) => right.startedAt.localeCompare(left.startedAt));
-    const selected = id ? runs.find((run) => run.id === id) : undefined;
+const active = (run: Run) => ['pending', 'running'].includes(run.status);
+const duration = (run: Run) => (run.durationSeconds == null ? '—' : `${Math.round(run.durationSeconds)} с`);
+const task = (run: Run) => (run.taskType === 'monitoring' ? 'Мониторинг' : 'Парсинг');
+const stages: Record<string, string> = {
+    open: 'Загрузка страницы',
+    screenshot: 'Создание скриншота',
+    recognition: 'Распознавание товаров',
+    detail_open: 'Загрузка подробной страницы',
+    normalization: 'Проверка полей',
+    save: 'Сохранение',
+};
 
+function RunDetails({ id }: { id: string }) {
+    const navigate = useNavigate();
+    const [poll, setPoll] = useState(2000);
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState('');
+    const state = useData(
+        async () => {
+            const run = await api.getRun(id);
+            if (!active(run)) setPoll(0);
+            return run;
+        },
+        poll,
+        id,
+    );
+    const run = state.data;
+    async function repeat(sourceId: string) {
+        setBusy(true);
+        setError('');
+        try {
+            const next = await api.startRun(sourceId);
+            navigate(`/history/${next.id}`);
+        } catch (reason) {
+            setError(reason instanceof Error ? reason.message : 'Повторный запуск не принят.');
+        } finally {
+            setBusy(false);
+        }
+    }
     return (
         <>
-            <PageHeader
-                title="История запусков"
-                description="Результаты сбора данных и состояние обработки источников."
-            />
             {state.error && <ErrorMessage message={state.error} retry={state.reload} />}
-            {state.isLoading && !state.data && <Loading />}
-            {id && state.data && !selected && (
-                <EmptyState title="Запуск не найден">
-                    <Link to="/history">Вся история</Link>
-                </EmptyState>
-            )}
-            {selected && (
+            {state.isLoading && !run && <Loading />}
+            {run && (
                 <section className="panel panel-body detail-panel">
-                    <h2>{selected.sourceName}</h2>
+                    <h2>{run.sourceName}</h2>
                     <dl className="details-grid run-details">
                         <div>
-                            <dt>Дата запуска</dt>
-                            <dd>{dateTime(selected.startedAt)}</dd>
+                            <dt>Тип задачи</dt>
+                            <dd>{task(run)}</dd>
                         </div>
                         <div>
                             <dt>Статус</dt>
                             <dd>
-                                <Status value={selected.status} />
+                                <Status value={run.status} />
                             </dd>
                         </div>
                         <div>
-                            <dt>Найдено товаров</dt>
-                            <dd>{selected.productCount}</dd>
+                            <dt>Начало</dt>
+                            <dd>{dateTime(run.startedAt)}</dd>
                         </div>
                         <div>
-                            <dt>Количество ошибок</dt>
-                            <dd>{selected.errorCount}</dd>
+                            <dt>Завершение</dt>
+                            <dd>{run.finishedAt ? dateTime(run.finishedAt) : '—'}</dd>
                         </div>
                         <div>
-                            <dt>Продолжительность</dt>
+                            <dt>Длительность</dt>
+                            <dd>{duration(run)}</dd>
+                        </div>
+                        <div>
+                            <dt>Обработано страниц</dt>
+                            <dd>{run.pagesProcessed ?? 0}</dd>
+                        </div>
+                        <div>
+                            <dt>Найдено и сохранено</dt>
+                            <dd>{run.productCount}</dd>
+                        </div>
+                        <div>
+                            <dt>Создано / обновлено</dt>
                             <dd>
-                                {selected.durationSeconds === null ? '—' : `${selected.durationSeconds} с`}
+                                {run.productsCreated ?? 0} / {run.productsUpdated ?? 0}
                             </dd>
+                        </div>
+                        <div>
+                            <dt>Ошибки</dt>
+                            <dd>{run.errorCount}</dd>
                         </div>
                     </dl>
-                    {selected.message && <p>{selected.message}</p>}
-                    {selected.details && (
+                    {active(run) && (
+                        <div role="status">
+                            <progress aria-label="Выполнение задачи" />{' '}
+                            <span>{stages[run.stage ?? ''] ?? 'Ожидание обработки'}</span>
+                        </div>
+                    )}
+                    {run.message && <p role="status">{run.message}</p>}
+                    {run.details && (
                         <details>
-                            <summary>Технические подробности</summary>
-                            <pre>{selected.details}</pre>
+                            <summary>Ошибки по страницам</summary>
+                            <p>{run.details}</p>
                         </details>
                     )}
-                    <Link to="/history">Вся история запусков</Link>
+                    {error && <ErrorMessage message={error} />}
+                    <div className="actions">
+                        <Link to="/history">Вся история запусков</Link>
+                        <Link to={`/products?source=${run.sourceId}`}>Товары источника</Link>
+                        {!active(run) && run.taskType !== 'monitoring' && (
+                            <button disabled={busy} onClick={() => void repeat(run.sourceId)}>
+                                Запустить повторно
+                            </button>
+                        )}
+                    </div>
                 </section>
             )}
-            {!id && state.data && (
+        </>
+    );
+}
+
+function RunList() {
+    const state = useData(() => api.getRuns(), 5000);
+    return (
+        <>
+            {state.error && <ErrorMessage message={state.error} retry={state.reload} />}
+            {state.isLoading && !state.data && <Loading />}
+            {state.data && (
                 <section className="panel">
-                    {!runs.length ? (
+                    {state.data.length === 0 ? (
                         <EmptyState title="Запусков пока нет">
-                            <p>Запустите сбор на странице источников.</p>
                             <Link to="/sources">К источникам</Link>
                         </EmptyState>
                     ) : (
@@ -76,32 +142,30 @@ export function History() {
                                 <thead>
                                     <tr>
                                         <th>Источник</th>
-                                        <th>Дата запуска</th>
+                                        <th>Тип</th>
+                                        <th>Начало</th>
                                         <th>Статус</th>
                                         <th>Длительность</th>
-                                        <th className="numeric">Товары</th>
-                                        <th className="numeric">Ошибки</th>
+                                        <th>Страницы</th>
+                                        <th>Предложения</th>
+                                        <th>Ошибки</th>
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {runs.map((run) => (
+                                    {state.data.map((run) => (
                                         <tr key={run.id}>
                                             <td>
-                                                <Link to={`/history/${encodeURIComponent(run.id)}`}>
-                                                    {run.sourceName}
-                                                </Link>
+                                                <Link to={`/history/${run.id}`}>{run.sourceName}</Link>
                                             </td>
+                                            <td>{task(run)}</td>
                                             <td>{dateTime(run.startedAt)}</td>
                                             <td>
                                                 <Status value={run.status} />
                                             </td>
-                                            <td>
-                                                {run.durationSeconds === null
-                                                    ? '—'
-                                                    : `${run.durationSeconds} с`}
-                                            </td>
-                                            <td className="numeric">{run.productCount}</td>
-                                            <td className="numeric">{run.errorCount}</td>
+                                            <td>{duration(run)}</td>
+                                            <td>{run.pagesProcessed}</td>
+                                            <td>{run.productCount}</td>
+                                            <td>{run.errorCount}</td>
                                         </tr>
                                     ))}
                                 </tbody>
@@ -110,6 +174,16 @@ export function History() {
                     )}
                 </section>
             )}
+        </>
+    );
+}
+
+export function History() {
+    const { id } = useParams();
+    return (
+        <>
+            <PageHeader title="История запусков" description="Результаты сбора и фоновых проверок." />
+            {id ? <RunDetails key={id} id={id} /> : <RunList />}
         </>
     );
 }

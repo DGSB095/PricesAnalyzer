@@ -1,0 +1,56 @@
+name: pricesanalyzer
+services:
+  app:
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+    environment:
+      APP_LISTEN: 0.0.0.0:8080
+      FRONTEND_DIR: /web
+      PYTHON_BACKEND_URL: ${PYTHON_BACKEND_URL:-http://backend:8000}
+      PYTHON_TIMEOUT_SECONDS: ${PYTHON_TIMEOUT_SECONDS:-12}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    ports:
+      - "127.0.0.1:${APP_PORT:-8080}:8080"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+
+  backend:
+    build:
+      context: ./backend
+    environment:
+      DATABASE_PATH: ${DATABASE_PATH:-/data/analyzer.sqlite3}
+      OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen3-vl:2b}
+      MODEL_TIMEOUT: ${MODEL_TIMEOUT:-120}
+      MODEL_RETRIES: ${MODEL_RETRIES:-1}
+      PAGE_TIMEOUT: ${PAGE_TIMEOUT:-30}
+      SOURCE_TIMEOUT: ${SOURCE_TIMEOUT:-600}
+      MAX_PAGES: ${MAX_PAGES:-2}
+      MAX_PRODUCTS: ${MAX_PRODUCTS:-8}
+      MAX_SCREENSHOTS: ${MAX_SCREENSHOTS:-22}
+      MAX_DETAIL_PAGES: ${MAX_DETAIL_PAGES:-6}
+      MAX_DETAIL_SCREENSHOTS: ${MAX_DETAIL_SCREENSHOTS:-2}
+      MONITORING_ENABLED: ${MONITORING_ENABLED:-true}
+      SCHEDULER_INTERVAL: ${SCHEDULER_INTERVAL:-30}
+      ALLOWED_HOSTS: '${ALLOWED_HOSTS:-["books.toscrape.com"]}'
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      DEMO_MODE: ${DEMO_MODE:-false}
+    volumes:
+      - prices-data:/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=2).close()"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    shm_size: 256m
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  prices-data:

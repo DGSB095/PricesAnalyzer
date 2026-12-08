@@ -201,3 +201,6 @@ class RunResponse(BaseModel):
     errors_count: int
     error_message: str | None
     errors: list[dict] | None = None
+    source_name: str | None = None
+    task_type: str | None = None
+    stage: str | None = None

@@ -200,3 +200,57 @@ def forecast_demo():
             "forecast": forecast(name, history, 14, "all"),
         }
     return {"mode": "synthetic", "scenarios": result}
+
+
+def seed_demo(store: Store):
+    """Create a clearly labelled price series in a separate, initially empty database."""
+    from .normalization import normalize_card
+
+    store.initialize()
+    existing = store.rows("SELECT id, url FROM sources")
+    demo_url = "https://demo.invalid/synthetic-price-series"
+    source = next((row for row in existing if row["url"] == demo_url), None)
+    if existing and source is None:
+        raise ValueError("Initialize demo data in a separate, empty database")
+    if source is None:
+        source = store.source("Синтетика · учебный ряд", demo_url, is_active=False)
+    today = datetime.now(timezone.utc).date()
+    with store.connection() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        first, last = conn.execute(
+            """SELECT min(h.observed_at), max(h.observed_at)
+               FROM offer_history h JOIN offers o ON o.id=h.offer_id
+               WHERE o.source_id=?""",
+            (source["id"],),
+        ).fetchone()
+        origin = (
+            datetime.fromisoformat(first).date()
+            if first
+            else today - timedelta(days=149)
+        )
+        next_day = (
+            datetime.fromisoformat(last).date() + timedelta(days=1) if last else origin
+        )
+        observations = max(0, (today - next_day).days + 1)
+        for offset in range(observations):
+            date = next_day + timedelta(days=offset)
+            day = (date - origin).days
+            item = normalize_card(
+                Card(
+                    name="Учебный товар · синтетические данные",
+                    article="SYNTH-150",
+                    price=f"{100 + day * 2} RUB / pcs",
+                    quantity=str(10 + day % 8),
+                    availability_status="in_stock",
+                    description="150 учебных наблюдений для демонстрации прогнозов.",
+                )
+            )
+            store.save_observation(
+                source["id"],
+                None,
+                item,
+                f"{date.isoformat()}T00:00:00+00:00",
+                {"mode": "synthetic"},
+                connection=conn,
+            )
+    return {"mode": "synthetic", "observations_added": observations}

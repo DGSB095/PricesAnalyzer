@@ -11,8 +11,11 @@ function SourceForm({ source }: { source?: Source }) {
     const navigate = useNavigate();
     const [name, setName] = useState(source?.name || '');
     const [url, setUrl] = useState(source?.url || '');
+    const [mode, setMode] = useState(source?.mode ?? 'extended');
+    const [active, setActive] = useState(source?.isActive ?? true);
     const [error, setError] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
+    const health = useData(api.health);
     let submitLabel = source ? 'Сохранить изменения' : 'Добавить источник';
     if (busy) {
         submitLabel = 'Сохранение…';
@@ -31,7 +34,7 @@ function SourceForm({ source }: { source?: Source }) {
         setBusy(true);
         setError(null);
         try {
-            const input = { name: name.trim(), url: validUrl };
+            const input = { name: name.trim(), url: validUrl, mode, isActive: active };
             if (source) {
                 await api.updateSource(source.id, input);
             } else {
@@ -64,6 +67,28 @@ function SourceForm({ source }: { source?: Source }) {
                     <span className="field-hint">Понятное название для списков и отчётов.</span>
                 </label>
                 <label className="field">
+                    <span>Режим сбора</span>
+                    <select
+                        value={mode}
+                        onChange={(event) => setMode(event.target.value === 'basic' ? 'basic' : 'extended')}
+                        disabled={busy}
+                    >
+                        <option value="basic">Каталог</option>
+                        <option value="extended">Каталог и подробные страницы</option>
+                    </select>
+                </label>
+                <label className="field">
+                    <span>Состояние источника</span>
+                    <select
+                        value={active ? 'active' : 'inactive'}
+                        onChange={(event) => setActive(event.target.value === 'active')}
+                        disabled={busy}
+                    >
+                        <option value="active">Активен</option>
+                        <option value="inactive">Отключён</option>
+                    </select>
+                </label>
+                <label className="field">
                     <span>URL страницы каталога товаров</span>
                     <input
                         value={url}
@@ -76,6 +101,13 @@ function SourceForm({ source }: { source?: Source }) {
                     />
                     <span className="field-hint">Ссылка на страницу со списком товаров.</span>
                 </label>
+                {!!health.data?.allowedHosts?.length && (
+                    <p className="muted small">
+                        Разрешённые домены — {health.data.allowedHosts.join(', ')}. Лимиты сервера: до{' '}
+                        {health.data.maxPages} страниц каталога и {health.data.maxProducts} предложений за
+                        запуск.
+                    </p>
+                )}
             </div>
             <div className="form-footer">
                 <button type="button" disabled={busy} onClick={() => navigate('/sources')}>
@@ -90,14 +122,14 @@ function SourceForm({ source }: { source?: Source }) {
 }
 
 function EditSource({ id }: { id: string }) {
-    const state = useData(api.getSources);
+    const state = useData(() => api.getSource(id));
     if (state.isLoading) {
         return <Loading />;
     }
     if (state.error) {
         return <ErrorMessage message={state.error} retry={state.reload} />;
     }
-    const source = state.data?.find((item) => item.id === id);
+    const source = state.data;
     if (!source) {
         return (
             <EmptyState title="Источник не найден">

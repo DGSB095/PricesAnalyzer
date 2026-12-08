@@ -4,11 +4,14 @@ import sqlite3
 from contextlib import asynccontextmanager
 from datetime import datetime
 from decimal import Decimal
+from pathlib import Path
 from typing import Annotated
 from uuid import uuid4
 
+import httpx
 from fastapi import FastAPI, Query, Request
 from fastapi.responses import JSONResponse
+from playwright.async_api import async_playwright
 from pydantic import BaseModel
 
 from . import analytics
@@ -31,6 +34,21 @@ from .storage import Store, utcnow
 
 class ProductLink(BaseModel):
     product_id: str
+
+
+RUN_QUERY = """
+    SELECT r.*, s.name AS source_name,
+           CASE WHEN EXISTS (SELECT 1 FROM watch_check_runs w WHERE w.run_id=r.id)
+                THEN 'monitoring' ELSE 'parsing' END AS task_type
+    FROM parsing_runs r JOIN sources s ON s.id=r.source_id
+"""
+
+SOURCE_QUERY = """
+    SELECT s.*, (SELECT count(*) FROM offers o WHERE o.source_id=s.id) product_count,
+           (SELECT status FROM parsing_runs r WHERE r.source_id=s.id
+            ORDER BY started_at DESC LIMIT 1) last_status
+    FROM sources s
+"""
 
 
 def create_app(settings: Settings | None = None, jobs_factory=Jobs) -> FastAPI:
@@ -92,15 +110,49 @@ def create_app(settings: Settings | None = None, jobs_factory=Jobs) -> FastAPI:
             and not jobs.tasks[1].done(),
         }
 
+    @app.get("/api/components")
+    async def components():
+        state = health()
+        chromium = False
+        ollama = qwen = False
+        try:
+            async with async_playwright() as playwright:
+                chromium = Path(playwright.chromium.executable_path).is_file()
+        except (OSError, RuntimeError):
+            logging.getLogger(__name__).debug("Chromium probe failed", exc_info=True)
+        try:
+            async with httpx.AsyncClient(timeout=2, trust_env=False) as client:
+                reply = await client.get(settings.ollama_url + "/api/tags")
+                reply.raise_for_status()
+                ollama = True
+                qwen = any(
+                    isinstance(row, dict) and row.get("name") == settings.ollama_model
+                    for row in reply.json()["models"]
+                )
+        except (httpx.HTTPError, ValueError, KeyError, TypeError):
+            logging.getLogger(__name__).debug("Ollama probe failed", exc_info=True)
+        return {
+            "sqlite": True,
+            "model": settings.ollama_model,
+            "ollama": ollama,
+            "qwen": qwen,
+            "chromium": chromium,
+            "worker": state["worker_running"],
+            "scheduler": state["scheduler_running"],
+            "schedulerEnabled": state["scheduler_enabled"],
+            "demo": settings.demo_mode,
+            "allowedHosts": settings.allowed_hosts,
+            "maxPages": settings.max_pages,
+            "maxProducts": settings.max_products,
+        }
+
     @app.get(
         "/api/sources",
         response_model=list[SourceResponse],
         response_model_exclude_unset=True,
     )
     def sources():
-        return store.rows("""SELECT s.*, (SELECT count(*) FROM offers o WHERE o.source_id=s.id) product_count,
-                         (SELECT status FROM parsing_runs r WHERE r.source_id=s.id ORDER BY started_at DESC LIMIT 1) last_status
-                         FROM sources s ORDER BY s.created_at DESC""")
+        return store.rows(SOURCE_QUERY + " ORDER BY s.created_at DESC")
 
     @app.post(
         "/api/sources",
@@ -118,7 +170,10 @@ def create_app(settings: Settings | None = None, jobs_factory=Jobs) -> FastAPI:
         response_model_exclude_unset=True,
     )
     def get_source(source_id: str):
-        return store.one("sources", source_id)
+        rows = store.rows(SOURCE_QUERY + " WHERE s.id=?", (source_id,))
+        if not rows:
+            raise KeyError("Source not found")
+        return rows[0]
 
     @app.patch(
         "/api/sources/{source_id}",
@@ -141,15 +196,25 @@ def create_app(settings: Settings | None = None, jobs_factory=Jobs) -> FastAPI:
         response_model_exclude_unset=True,
     )
     async def run_source(source_id: str):
-        return jobs.submit(source_id)
+        run = jobs.submit(source_id)
+        return {
+            **run,
+            "source_name": store.one("sources", source_id)["name"],
+            "task_type": "parsing",
+        }
 
     @app.get(
         "/api/runs", response_model=list[RunResponse], response_model_exclude_unset=True
     )
-    def runs(limit: int = Query(100, ge=1, le=1000), offset: int = Query(0, ge=0)):
+    def runs(
+        limit: int = Query(100, ge=1, le=1000),
+        offset: int = Query(0, ge=0),
+        source_id: str | None = None,
+    ):
         return store.rows(
-            "SELECT * FROM parsing_runs ORDER BY started_at DESC LIMIT ? OFFSET ?",
-            (limit, offset),
+            RUN_QUERY
+            + " WHERE (? IS NULL OR r.source_id=?) ORDER BY r.started_at DESC LIMIT ? OFFSET ?",
+            (source_id, source_id, limit, offset),
         )
 
     @app.get(
@@ -158,7 +223,16 @@ def create_app(settings: Settings | None = None, jobs_factory=Jobs) -> FastAPI:
         response_model_exclude_unset=True,
     )
     def run_details(run_id: str):
-        result = store.one("parsing_runs", run_id)
+        rows = store.rows(RUN_QUERY + " WHERE r.id=?", (run_id,))
+        if not rows:
+            raise KeyError("Run not found")
+        result = rows[0]
+        collector = getattr(jobs, "collector", None)
+        if (
+            result["status"] == "running"
+            and getattr(collector, "active_run_id", None) == run_id
+        ):
+            result["stage"] = collector.stage
         result["errors"] = store.rows(
             "SELECT * FROM parsing_errors WHERE parsing_run_id=?", (run_id,)
         )
@@ -220,7 +294,13 @@ def create_app(settings: Settings | None = None, jobs_factory=Jobs) -> FastAPI:
 
     @app.get("/api/offers/{offer_id}")
     def offer(offer_id: str):
-        return store.one("offers", offer_id)
+        rows = store.rows(
+            "SELECT o.*,s.name source_name FROM offers o JOIN sources s ON s.id=o.source_id WHERE o.id=?",
+            (offer_id,),
+        )
+        if not rows:
+            raise KeyError("Offer not found")
+        return rows[0]
 
     @app.patch("/api/offers/{offer_id}/product")
     def link_product(offer_id: str, body: ProductLink):
@@ -342,7 +422,13 @@ def create_app(settings: Settings | None = None, jobs_factory=Jobs) -> FastAPI:
 
     @app.get("/api/watchlist")
     def watches():
-        return store.rows("SELECT * FROM watchlist ORDER BY created_at DESC")
+        return store.rows("""
+            SELECT w.*, COALESCE(o.name,p.name) AS name, o.price, o.currency,
+                   o.availability_status, s.name AS source_name
+            FROM watchlist w LEFT JOIN offers o ON o.id=w.offer_id
+            LEFT JOIN products p ON p.id=w.product_id
+            LEFT JOIN sources s ON s.id=o.source_id ORDER BY w.created_at DESC
+        """)
 
     @app.post("/api/watchlist", status_code=201)
     def add_watch(body: WatchInput):
@@ -492,16 +578,40 @@ def create_app(settings: Settings | None = None, jobs_factory=Jobs) -> FastAPI:
             "sources": store.rows(
                 "SELECT count(*) count FROM sources WHERE is_active=1"
             )[0]["count"],
+            "sources_total": store.rows("SELECT count(*) count FROM sources")[0][
+                "count"
+            ],
+            "products": store.rows("SELECT count(*) count FROM products")[0]["count"],
+            "watches": store.rows(
+                "SELECT count(*) count FROM watchlist WHERE is_active=1"
+            )[0]["count"],
             "offers": store.rows("SELECT count(*) count FROM offers")[0]["count"],
             "successful_runs": store.rows(
                 "SELECT count(*) count FROM parsing_runs WHERE status='completed'"
             )[0]["count"],
             "last_updated_at": store.rows(
-                "SELECT max(last_parsed_at) stamp FROM sources"
+                "SELECT max(finished_at) stamp FROM parsing_runs WHERE status='completed'"
             )[0]["stamp"],
             "recent_offers": store.rows(
-                "SELECT * FROM offers ORDER BY last_seen_at DESC LIMIT 5"
+                "SELECT o.*,s.name source_name FROM offers o JOIN sources s ON s.id=o.source_id ORDER BY o.last_seen_at DESC LIMIT 5"
             ),
+            "price_changes": store.rows("""
+                WITH changes AS (
+                    SELECT offer_id, observed_at, price, currency,
+                           lag(price) OVER (
+                               PARTITION BY offer_id, currency, price_unit ORDER BY observed_at
+                           ) AS previous_price
+                    FROM offer_history WHERE price_kind='exact' AND price IS NOT NULL
+                )
+                SELECT c.*, o.name FROM changes c JOIN offers o ON o.id=c.offer_id
+                WHERE c.previous_price IS NOT NULL AND
+                      CASE WHEN instr(c.previous_price,'.') THEN rtrim(rtrim(c.previous_price,'0'),'.')
+                           ELSE c.previous_price END !=
+                      CASE WHEN instr(c.price,'.') THEN rtrim(rtrim(c.price,'0'),'.')
+                           ELSE c.price END
+                ORDER BY c.observed_at DESC LIMIT 5
+            """),
+            "demo": settings.demo_mode,
         }
 
     return app

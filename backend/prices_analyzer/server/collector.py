@@ -71,9 +71,11 @@ class Collector:
         self.model = model or VisionClient(settings)
         self.screenshots = 0
         self.stage = "open"
+        self.active_run_id = None
         self.catalog_frames = set()
 
     async def run(self, run_id: str, offer_ids: list[str] | None = None):
+        self.active_run_id = run_id
         run = self.store.one("parsing_runs", run_id)
         source = self.store.one("sources", run["source_id"])
         self.screenshots = 0

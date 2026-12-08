@@ -17,7 +17,8 @@ function isCount(value: unknown) {
 
 function isStatus(value: unknown) {
     return (
-        typeof value === 'string' && ['pending', 'running', 'success', 'error', 'disabled'].includes(value)
+        typeof value === 'string' &&
+        ['pending', 'running', 'success', 'error', 'disabled', 'partial', 'cancelled'].includes(value)
     );
 }
 
@@ -41,15 +42,16 @@ function isObservation(value: unknown): value is Observation {
     return (
         isRecord(value) &&
         isDate(value.observedAt) &&
-        typeof value.price === 'string' &&
-        value.price.trim() !== '' &&
-        Number.isFinite(Number(value.price)) &&
-        Number(value.price) >= 0 &&
-        (value.quantity === null || isCount(value.quantity)) &&
+        (value.price === null || isDecimal(value.price)) &&
+        (value.quantity === null || isCount(value.quantity) || isDecimal(value.quantity)) &&
         (value.availability === null ||
             value.availability === 'in_stock' ||
             value.availability === 'out_of_stock')
     );
+}
+
+function isDecimal(value: unknown): value is string {
+    return typeof value === 'string' && /^\d+(?:\.\d+)?$/.test(value);
 }
 
 export function isProduct(value: unknown): value is Product {
@@ -60,9 +62,9 @@ export function isProduct(value: unknown): value is Product {
         typeof value.sourceId === 'string' &&
         typeof value.sourceName === 'string' &&
         isNullableText(value.url) &&
-        typeof value.unit === 'string' &&
-        typeof value.currency === 'string' &&
-        /^[A-Z]{3}$/.test(value.currency) &&
+        isNullableText(value.unit) &&
+        (value.currency === null ||
+            (typeof value.currency === 'string' && /^[A-Z]{3}$/.test(value.currency))) &&
         isObservation(value.current) &&
         Array.isArray(value.history) &&
         value.history.every(isObservation)

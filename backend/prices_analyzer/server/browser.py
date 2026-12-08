@@ -3,12 +3,13 @@ import ipaddress
 import logging
 import re
 import socket
-from urllib.parse import urlsplit
+from urllib.parse import urljoin, urlsplit
 from urllib.robotparser import RobotFileParser
 
 import cv2
 import httpx
 import numpy as np
+from playwright.async_api import Error as PlaywrightError
 from playwright.async_api import Page, async_playwright
 
 from .normalization import normalize_url
@@ -31,13 +32,20 @@ class UrlPolicy:
     def __init__(self, settings: Settings):
         self.settings = settings
         self.robots: dict[str, RobotFileParser] = {}
+        self.clients: dict[str, httpx.AsyncClient] = {}
+
+    async def close(self):
+        await asyncio.gather(*(client.aclose() for client in self.clients.values()))
 
     def validate(self, url: str, origin: str | None = None) -> str:
         url = normalize_url(url)
         parts = urlsplit(url)
         if parts.hostname not in self.settings.allowed_hosts:
             raise AccessRestricted(f"Host is not in ALLOWED_HOSTS: {parts.hostname}")
-        if origin and parts.netloc != urlsplit(origin).netloc:
+        if origin and (parts.scheme, parts.netloc) != (
+            urlsplit(origin).scheme,
+            urlsplit(origin).netloc,
+        ):
             raise AccessRestricted(
                 "Navigation outside the source origin is not allowed"
             )
@@ -55,28 +63,71 @@ class UrlPolicy:
             socket.getaddrinfo,
             parts.hostname,
             parts.port or (443 if parts.scheme == "https" else 80),
+            type=socket.SOCK_STREAM,
         )
-        if not self.settings.allow_private_hosts:
-            if any(
-                not ipaddress.ip_address(record[4][0]).is_global for record in addresses
-            ):
-                raise AccessRestricted(
-                    "Private or non-public network address is blocked"
-                )
+        if not self.settings.allow_private_hosts and any(
+            not address.is_global or address.is_multicast
+            for address in (ipaddress.ip_address(record[4][0]) for record in addresses)
+        ):
+            raise AccessRestricted("Private or non-public network address is blocked")
+        if not addresses:
+            raise AccessRestricted("Source DNS did not return an address")
+        return addresses[0][4][0]
+
+    async def fetch(self, url, method="GET", headers=None, limit=16 * 1024 * 1024):
+        ip = await self.validate_network(url)
+        parts = urlsplit(url)
+        origin = f"{parts.scheme}://{parts.netloc}"
+        client = self.clients.get(origin)
+        if client is None:
+            client = httpx.AsyncClient(
+                timeout=self.settings.page_timeout,
+                trust_env=False,
+                follow_redirects=False,
+            )
+            self.clients[origin] = client
+        # Connect to the checked address, while retaining the original virtual host and TLS identity.
+        request = httpx.Request(
+            method,
+            httpx.URL(url).copy_with(host=ip),
+            headers={**(headers or {}), "Host": parts.netloc, "User-Agent": USER_AGENT},
+            extensions={"sni_hostname": parts.hostname},
+        )
+        response = await client.send(request, stream=True)
+        try:
+            if response.is_redirect:
+                location = response.headers.get("location")
+                if location:
+                    self.validate(urljoin(url, location), origin)
+                raise AccessRestricted("HTTP redirect blocked; use the canonical URL")
+            body = bytearray()
+            async for chunk in response.aiter_bytes(chunk_size=65536):
+                body.extend(chunk)
+                if len(body) > limit:
+                    raise AccessRestricted("Page resource exceeds the size limit")
+            headers = {
+                key: value
+                for key, value in response.headers.items()
+                if key
+                not in {
+                    "content-encoding",
+                    "content-length",
+                    "transfer-encoding",
+                    "connection",
+                }
+            }
+            return httpx.Response(
+                response.status_code, headers=headers, content=bytes(body)
+            )
+        finally:
+            await response.aclose()
 
     async def check_robots(self, url: str):
-        await self.validate_network(url)
+        self.validate(url)
         parts = urlsplit(url)
         origin = f"{parts.scheme}://{parts.netloc}"
         if origin not in self.robots:
-            async with httpx.AsyncClient(
-                timeout=self.settings.page_timeout,
-                follow_redirects=False,
-                trust_env=False,
-            ) as client:
-                response = await client.get(
-                    origin + "/robots.txt", headers={"User-Agent": USER_AGENT}
-                )
+            response = await self.fetch(origin + "/robots.txt", limit=512 * 1024)
             parser = RobotFileParser()
             parser.set_url(origin + "/robots.txt")
             if response.status_code == 404:
@@ -99,12 +150,14 @@ class Browser:
         self.settings = settings
         self.policy = UrlPolicy(settings)
         self.origins = {}
+        self.navigation_errors = {}
 
     async def __aenter__(self):
         self.playwright = await async_playwright().start()
         try:
             self.browser = await self.playwright.chromium.launch(
-                headless=self.settings.browser_headless
+                headless=self.settings.browser_headless,
+                args=["--no-proxy-server", "--host-resolver-rules=MAP * ~NOTFOUND"],
             )
             self.context = await self.browser.new_context(
                 viewport={
@@ -118,30 +171,52 @@ class Browser:
             )
             self.context.set_default_timeout(self.settings.page_timeout * 1000)
             await self.context.route("**/*", self.route)
+            await self.context.route_web_socket("**/*", self.block_web_socket)
             return self
         except BaseException:
             await self.playwright.stop()
             raise
 
     async def __aexit__(self, *args):
-        await self.browser.close()
-        await self.playwright.stop()
+        try:
+            await self.browser.close()
+        finally:
+            await self.playwright.stop()
+            await self.policy.close()
+
+    @staticmethod
+    async def block_web_socket(socket):
+        await socket.close()
 
     async def route(self, route):
+        navigation_page = None
         try:
             if route.request.method not in {"GET", "HEAD"}:
                 await route.abort()
                 return
-            # Subresources are also restricted; add trusted asset hosts explicitly.
-            await self.policy.validate_network(route.request.url)
             if route.request.is_navigation_request():
-                origin = self.origins.get(route.request.frame.page)
+                navigation_page = route.request.frame.page
+                origin = self.origins.get(navigation_page)
                 if origin is None:
                     raise AccessRestricted("Unrequested navigation")
                 self.policy.validate(route.request.url, origin)
                 await self.policy.check_robots(route.request.url)
-            await route.continue_()
-        except (ValueError, AccessRestricted, OSError, httpx.HTTPError):
+            headers = {
+                key: value
+                for key, value in route.request.headers.items()
+                if key in {"accept", "accept-language", "range", "cookie"}
+            }
+            response = await self.policy.fetch(
+                route.request.url, route.request.method, headers
+            )
+            await route.fulfill(
+                status=response.status_code,
+                headers=dict(response.headers),
+                body=response.content,
+            )
+        except (ValueError, AccessRestricted, OSError, httpx.HTTPError) as error:
+            if navigation_page is not None:
+                self.navigation_errors[navigation_page] = error
             await route.abort()
 
     async def open(self, url: str) -> Page:
@@ -151,11 +226,17 @@ class Browser:
         self.origins[page] = url
         page.on("close", lambda: self.origins.pop(page, None))
         try:
-            response = await page.goto(
-                url,
-                wait_until="domcontentloaded",
-                timeout=self.settings.page_timeout * 1000,
-            )
+            try:
+                response = await page.goto(
+                    url,
+                    wait_until="domcontentloaded",
+                    timeout=self.settings.page_timeout * 1000,
+                )
+            except PlaywrightError as error:
+                reason = self.navigation_errors.pop(page, None)
+                if reason is not None:
+                    raise reason from error
+                raise
             if response is None or response.status >= 400:
                 raise AccessRestricted(
                     f"Page unavailable: HTTP {response.status if response else 'unknown'}"
@@ -180,6 +261,8 @@ class Browser:
         except BaseException:
             await page.close()
             raise
+        finally:
+            self.navigation_errors.pop(page, None)
 
     async def screenshot(self, page: Page) -> bytes:
         raw = await page.screenshot(full_page=False, type="png")

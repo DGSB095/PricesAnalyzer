@@ -9,10 +9,7 @@ export class ApiError extends Error {
 }
 
 export async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
-    const baseUrl = import.meta.env.VITE_API_URL?.replace(/\/$/, '');
-    if (!baseUrl) {
-        throw new ApiError('Не задан адрес API. Укажите VITE_API_URL в файле .env.');
-    }
+    const baseUrl = '/api';
 
     const controller = new AbortController();
     const timeout = window.setTimeout(() => controller.abort(), 15000);
@@ -29,6 +26,7 @@ export async function request<T>(path: string, options: RequestInit = {}): Promi
         });
 
         if (!response.ok) {
+            const body = await response.json().catch(() => null);
             const messages: Record<number, string> = {
                 404: 'Запись или маршрут API не найден. Обновите данные.',
                 409: 'Действие конфликтует с текущим состоянием. Обновите данные.',
@@ -36,7 +34,9 @@ export async function request<T>(path: string, options: RequestInit = {}): Promi
                 429: 'Слишком много запросов. Повторите попытку позже.',
             };
             throw new ApiError(
-                messages[response.status] || `Сервер не смог выполнить запрос (HTTP ${response.status}).`,
+                (typeof body?.code === 'string' && typeof body?.detail === 'string' && body.detail) ||
+                    messages[response.status] ||
+                    `Сервер не смог выполнить запрос (HTTP ${response.status}).`,
                 response.status,
             );
         }
